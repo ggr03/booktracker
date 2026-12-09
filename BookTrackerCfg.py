@@ -209,6 +209,11 @@ dir =
 [database]
 # Leave empty for the default location (see `python BookTrackerApp.py paths`).
 path =
+
+[backup]
+# Folder for backups made by BackupBookTracker (code + database). RestoreBookTracker
+# restores from it.
+dir =
 """
 
 _ENV_ALIASES = {

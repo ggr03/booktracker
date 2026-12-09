@@ -36,6 +36,27 @@ small `v2026.11.24-01`-style tag in the header on every page).
 
 ### Changelog
 
+- **2026.12.09-02** — Backup and restore scripts.
+  - New `BackupBookTracker.py` (`.sh` / `.ps1`) backs up the code and the
+    database separately to the folder set in `config.ini` `[backup] dir`.
+    The first run asks for the folder. It also logs every backup and
+    copies the restore script next to the backups.
+  - `RestoreBookTracker.py` (`.sh` / `.ps1`) restores the code and/or the
+    database and then runs the installer. First it checks for a running
+    Book Tracker and asks you to stop it. It asks for the folder to restore
+    into and warns when the folder isn't empty. Files and folders it would
+    overwrite are renamed to `<name>.existing` instead.
+
+- **2026.12.09-01** — Database backup and restore.
+  - New `RestoreBookTracker.py`: `backup` writes
+    `BookTrackerDB-v<version>-<YYYY-MM-DD>.tar.gz` (relative paths only),
+    `check` says whether the database matches the newest backup and offers
+    to restore when it doesn't, `restore` restores, `list` lists backups.
+  - The current database is always saved as
+    `BookTracker.db.before-restore-<date>` before a restore.
+  - The installers are unchanged and never touch the database.
+  - Superseded the same day by 2026.12.09-02 (separate backup script).
+
 - **2026.11.24-02** — File renames and activity logs.
   - Source files now carry the app name: `BookTrackerApp.py` (the entry
     point, replacing `app.py`), `BookTrackerCfg.py`, `BookTrackerDB.py`,
@@ -304,6 +325,69 @@ Run `./UninstallBookTracker.sh` on Linux or macOS, or `.\UninstallBookTracker.ps
 This removes only the autostart entry. Your database, `config.ini`, and
 the app folder stay where they are.
 
+### Backing up and restoring
+
+Two scripts, each with a `.sh` launcher for Linux/macOS and a `.ps1` one
+for Windows. The installers never create, delete or overwrite the database.
+
+**Backing up** (safe while the server is running):
+
+```bash
+./BackupBookTracker.sh --note "what changed"
+```
+
+On Windows: `powershell -ExecutionPolicy Bypass -File .\BackupBookTracker.ps1`.
+The backup folder is set in `config.ini`. The first run asks for it and saves it.
+`BOOKTRACKER_BACKUP_DIR` or `--backup-dir` override it for one run.
+
+```ini
+[backup]
+dir = /path/to/backups
+```
+
+Each run writes these files, named `<project>-v<version>-<ISO date>`, with
+relative paths inside:
+
+| File | What |
+|---|---|
+| `BookTracker-v<version>-<date>.tar.gz` | The code. Once per version: if that version is already backed up, it's skipped. Leaves out venv, caches, binaries, the database, logs and API keys. |
+| `BookTrackerDB-v<version>-<date>.tar.gz` | `BookTracker.db` and `.last-sync`. One per day, replaced only if the data changed. |
+| `about-this-backup-BookTracker.txt` | Log of every backup, newest first. A copy is also inside the code backup. |
+| `RestoreBookTracker.py` / `.sh` / `.ps1` | The restore script, so a restore can run straight from the backup folder, even on a new machine. |
+
+Your Hardcover token isn't backed up (it's in `config.ini`). Keep a copy of it.
+The backup folder setting also lives only in your own `config.ini`, so where
+you keep backups never ends up in the code or in a code backup. Pick a
+private folder: the database backup holds your reading list.
+
+**Restoring**, from the backup folder or the app folder:
+
+```bash
+./RestoreBookTracker.sh
+```
+
+On Windows: `powershell -ExecutionPolicy Bypass -File .\RestoreBookTracker.ps1`.
+It needs only Python 3.11+, not an installed Book Tracker. It:
+
+1. Lists the code and database backups and asks which to restore (newest
+   by default; either can be skipped).
+2. Checks whether Book Tracker is already running, whatever its version.
+   If it is, it asks you to stop it, shows the command, and can stop it for you.
+3. Asks which folder to restore into. The default is where Book Tracker is
+   installed now. It says whether the folder is empty, and compares the
+   database there with the backup.
+4. Lists everything that has the same name as something in the backup.
+   Those items are renamed, not overwritten: `BookTrackerApp.py` becomes
+   `BookTrackerApp.py.existing` and `tests/` becomes `tests.existing/`
+   (`-2`, `-3` … if that name is taken). Anything else, such as `venv/` and
+   `Logs/`, is left alone.
+5. Restores the backups, then runs `InstallBookTracker.sh` / `.ps1` there.
+   It asks about `--lan` first.
+
+Options: `--list`, `--backup-dir`, `--target`, `--code FILE|none`,
+`--db FILE|none`, `--no-install`, `--lan` / `--no-lan`, and `--yes` (no
+questions). With `--yes` it refuses to run while Book Tracker is running.
+
 ## Where your files live
 
 Run `python BookTrackerApp.py paths` to print the exact locations on your machine.
@@ -334,6 +418,7 @@ meaning overrides the file.
 | `[sync] auto_sync` | `BOOKTRACKER_AUTO_SYNC` | `true` |
 | `[sync] interval_hours` | `BOOKTRACKER_SYNC_HOURS` | `24` |
 | `[database] path` | `BOOKTRACKER_DB` | see above |
+| `[backup] dir` | `BOOKTRACKER_BACKUP_DIR` | *(asked on the first `BackupBookTracker` run)* |
 
 ## Usage
 
@@ -682,6 +767,8 @@ booktracker/
 ├── UninstallBookTracker.sh     Linux + macOS uninstaller (autostart only)
 ├── InstallBookTracker.ps1      Windows installer
 ├── UninstallBookTracker.ps1    Windows uninstaller (autostart only)
+├── BackupBookTracker.py/.sh/.ps1   Backup of code + database (folder: [backup] dir)
+├── RestoreBookTracker.py/.sh/.ps1  Restore code and/or database, then run the installer
 ├── tests/test_smoke.py         Cross-platform smoke tests (stdlib unittest)
 ├── .github/workflows/ci.yml    CI: Ubuntu, Debian, Rocky 9, macOS, Windows
 ├── static/                     App icon + favicons

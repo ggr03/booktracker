@@ -37,3 +37,9 @@ config.ini
 
 # Activity logs (contain your book titles)
 Logs/
+
+# Left behind by RestoreBookTracker / backups
+*.existing
+*.existing-*
+*.partial
+BookTracker.db.before-restore-*

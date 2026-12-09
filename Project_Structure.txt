@@ -25,6 +25,8 @@ booktracker/
 ├── UninstallBookTracker.sh     Linux + macOS uninstaller (autostart only)
 ├── InstallBookTracker.ps1      Windows installer
 ├── UninstallBookTracker.ps1    Windows uninstaller (autostart only)
+├── BackupBookTracker.py/.sh/.ps1   Backup of code + database (folder: [backup] dir)
+├── RestoreBookTracker.py/.sh/.ps1  Restore code and/or database, then run the installer
 ├── tests/test_smoke.py         Cross-platform smoke tests (stdlib unittest)
 ├── .github/workflows/ci.yml    CI: Ubuntu, Debian, Rocky 9, macOS, Windows
 ├── static/                     App icon + favicons

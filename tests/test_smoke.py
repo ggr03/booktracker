@@ -271,5 +271,71 @@ class SmokeTests(unittest.TestCase):
         self.assertEqual(service._ps_literal("it's"), "'it''s'")
 
 
+class BackupRestoreTests(unittest.TestCase):
+    """BackupBookTracker / RestoreBookTracker against throwaway folders."""
+
+    def setUp(self):
+        import BackupBookTracker as backup
+        import RestoreBookTracker as restore
+        self.backup, self.restore = backup, restore
+        self.tmp = Path(tempfile.mkdtemp())
+        self.bk = self.tmp / "backups"
+        db.get_conn(Path(os.environ["BOOKTRACKER_DB"])).close()
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _make_backups(self):
+        self.bk.mkdir(exist_ok=True)
+        self.backup.backup_code(self.bk, "2026-01-02", "log text\n")
+        self.backup.backup_db(self.bk, "2026-01-02", Path(os.environ["BOOKTRACKER_DB"]))
+        return (self.restore.find_backups(self.bk, self.restore.CODE_RE)[0],
+                self.restore.find_backups(self.bk, self.restore.DB_RE)[0])
+
+    def test_backup_names_and_relative_paths(self):
+        import tarfile
+        code, dbb = self._make_backups()
+        self.assertRegex(code.name, r"^BookTracker-v[\d.]+-\d\d-2026-01-02\.tar\.gz$")
+        self.assertRegex(dbb.name, r"^BookTrackerDB-v[\d.]+-\d\d-2026-01-02\.tar\.gz$")
+        with tarfile.open(code) as tar:
+            names = tar.getnames()
+        self.assertTrue(all(not n.startswith("/") and ".." not in n for n in names))
+        self.assertTrue(any(n.endswith("/BookTrackerApp.py") for n in names))
+        self.assertFalse([n for n in names if "/venv/" in n or n.endswith((".db", ".pyc", ".apikey"))])
+        with tarfile.open(dbb) as tar:
+            self.assertEqual(tar.getnames()[0], "BookTracker.db")
+        # Same version again: code skipped.
+        self.assertIsNone(self.backup.backup_code(self.bk, "2026-01-03", ""))
+
+    def test_restore_renames_existing_items(self):
+        code, dbb = self._make_backups()
+        target = self.tmp / "target"
+        (target / "tests").mkdir(parents=True)
+        (target / "venv").mkdir()
+        (target / "BookTrackerApp.py").write_text("old")
+        (target / "BookTrackerApp.py.existing").write_text("older")
+        root, tops = self.restore.code_members(code)
+        plan = dict((s.name, d.name) for s, d in self.restore.plan_renames(target, tops))
+        self.assertEqual(plan["BookTrackerApp.py"], "BookTrackerApp.py.existing-2")
+        self.assertEqual(plan["tests"], "tests.existing")
+        self.assertNotIn("venv", plan)
+        for s_, d_ in self.restore.plan_renames(target, tops):
+            s_.rename(d_)
+        self.restore.extract_code(code, root, target)
+        self.restore.extract_db(dbb, target)
+        self.assertEqual((target / "BookTrackerApp.py.existing-2").read_text(), "old")
+        self.assertIn("def main", (target / "BookTrackerApp.py").read_text())
+        self.assertTrue((target / "BookTracker.db").exists())
+        self.assertTrue((target / "venv").is_dir())
+
+    def test_server_command_detection(self):
+        rx = self.restore._SERVER_CMD
+        self.assertTrue(rx.search("/x/venv/bin/python /x/BookTrackerApp.py serve --lan"))
+        self.assertTrue(rx.search('"C:\\bt\\venv\\Scripts\\pythonw.exe" "C:\\bt\\BookTrackerApp.py" serve'))
+        self.assertFalse(rx.search("bash -c echo BookTrackerApp.py serve"))
+        self.assertFalse(rx.search("python BookTrackerApp.py sync"))
+
+
 if __name__ == "__main__":
     unittest.main()
