@@ -36,18 +36,16 @@ jobs:
   macos:
     # GitHub's free macOS runners are scarce: jobs often queue 10-20 minutes
     # and run one at a time. So macOS is checked on pull requests, weekly,
-    # and on demand -- not on every push to main.
+    # and on demand -- not on every push to main -- and with the newest
+    # Python only, so a run needs one Mac. The 3.11 minimum is covered by
+    # the Ubuntu and Windows jobs above.
     if: github.event_name != 'push'
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.14"]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.14"
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: python BookTrackerApp.py --version
