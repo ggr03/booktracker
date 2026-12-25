@@ -261,6 +261,19 @@ class SmokeTests(unittest.TestCase):
         self.assertIn(f"listening on 127.0.0.1:{port}", start)
         self.assertIn("reason: received SIGTERM", stop)
 
+    def test_import_does_not_wait_for_dns(self):
+        # socket.getfqdn() can block for 30+ s on macOS, so it must not run at import.
+        import subprocess
+        code = ("import socket, sys; sys.path.insert(0, sys.argv[1])\n"
+                "def boom(*a): raise SystemExit('getfqdn called at import')\n"
+                "socket.getfqdn = boom\n"
+                "import BookTrackerApp as a\n"
+                "socket.getfqdn = lambda *x: 'Box.Example.Test'\n"
+                "a._add_fqdn(); assert a.host_is_allowed('box.example.test:7077')\n")
+        r = subprocess.run([sys.executable, "-c", code, str(Path(__file__).resolve().parent.parent)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     # --- service helpers ---------------------------------------------------
     def test_service_args(self):
         args = service._serve_args(True, 8080, Path("/tmp/x.log"))

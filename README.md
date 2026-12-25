@@ -36,6 +36,12 @@ small `v2026.11.24-01`-style tag in the header on every page).
 
 ### Changelog
 
+- **2026.12.25-01** — Faster startup on macOS.
+  - The lookup of the computer's full DNS name, which can take 30 seconds
+    or more on macOS, now runs in the background after the server starts.
+    Until it finishes, open the app by `localhost`, IP address or the short
+    computer name.
+
 - **2026.12.09-02** — Backup and restore scripts.
   - New `BackupBookTracker.py` (`.sh` / `.ps1`) backs up the code and the
     database separately to the folder set in `config.ini` `[backup] dir`.

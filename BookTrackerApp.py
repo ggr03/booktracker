@@ -146,7 +146,6 @@ def _allowed_hostnames() -> set:
     try:
         hn = socket.gethostname().lower()
         names |= {hn, hn.split(".")[0], hn.split(".")[0] + ".local"}
-        names.add(socket.getfqdn().lower())
     except OSError:
         pass
     extra = config.get("server", "allowed_hosts")
@@ -155,6 +154,16 @@ def _allowed_hostnames() -> set:
 
 
 _ALLOWED_HOSTNAMES = _allowed_hostnames()
+
+
+def _add_fqdn() -> None:
+    """Also allow this machine's full DNS name. Runs in the background once
+    the server starts: the reverse-DNS lookup can block for 30+ seconds on
+    macOS. Until it's done, localhost, IPs and the short name work."""
+    try:
+        _ALLOWED_HOSTNAMES.add(socket.getfqdn().lower())
+    except OSError:
+        pass
 
 
 def host_is_allowed(host_header: str) -> bool:
@@ -725,6 +734,7 @@ def cmd_serve(args):
         APP_NAME, VERSION, platform.python_version(), platform.system(), platform.release(),
         os.getpid(), DB_PATH, host, port, "on" if auto_sync else "off", logs.log_dir())
     shutdown_state = _install_shutdown_logging(started)
+    threading.Thread(target=_add_fqdn, name="fqdn", daemon=True).start()
 
     if args.debug:
         # Auto-reload + verbose logs only. Werkzeug's interactive debugger
